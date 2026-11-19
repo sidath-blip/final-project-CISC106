@@ -26,6 +26,34 @@ from drafter import *
 
 
 # ---------------------------------------------------------------------------
+# Site configuration
+# ---------------------------------------------------------------------------
+
+# Pico gives the finished site a clean, readable scientific-tool appearance.
+# The rest of the visual emphasis is set with Python style keywords below.
+set_website_title("RestrictionMap | DNA Digest Explorer")
+set_website_style("pico")
+set_website_framed(False)
+hide_debug_information()
+set_site_information(
+    author="Sidath",
+    description=(
+        "An educational DNA restriction-digest explorer that shows enzyme "
+        "recognition sites, cut positions, and predicted fragments."
+    ),
+    sources=(
+        "Restriction enzyme recognition sequences and cut positions were "
+        "checked against New England Biolabs documentation."
+    ),
+    planning=[
+        "planning/Copy of CS1 Final Project 0_ Pick a Problem (1).pdf",
+        "planning/Copy of CS1 Final Project 1_ Design.docx",
+    ],
+    links=["https://github.com/sidath-blip/final-project-CISC106"],
+)
+
+
+# ---------------------------------------------------------------------------
 # 1. Dataclasses
 # ---------------------------------------------------------------------------
 
@@ -503,14 +531,21 @@ assert_equal(describe_saved_analysis(
 def index(state: State) -> Page:
     """Home page. (Drafter requires the first page to be named `index`.)"""
     return Page(state, [
-        Header("RestrictionMap"),
+        Header("RestrictionMap", style_color="#0f5f5b",
+               style_font_size="3rem", style_margin_bottom="0.2rem"),
         "Find where restriction enzymes cut a DNA sequence and what "
         + "fragments they make.",
-        Button("Start a new analysis", sequence_input_page),
-        Button("Sequence library", sequence_library_page),
+        "\nUse RestrictionMap to connect a recognition sequence to every "
+        + "predicted cut and fragment in a linear DNA molecule.",
+        Button("Start a new analysis", sequence_input_page,
+               style_background_color="#0f766e", style_border_color="#0f766e",
+               style_color="white", style_font_weight="700"),
+        Button("Browse sample sequences", sequence_library_page,
+               style_background_color="#e6fffb", style_border_color="#0f766e",
+               style_color="#115e59"),
         Button("Compare two enzymes", comparison_page),
         Button("Saved analyses", saved_analyses_page),
-        Button("About", about_page),
+        Button("About this tool", about_page),
     ])
 
 
@@ -525,13 +560,18 @@ def sequence_input_page(state: State) -> Page:
     the pages after it have the Home and navigation buttons.
     """
     return Page(state, [
-        Header("Enter a DNA sequence"),
+        Header("Start a DNA digest analysis", style_color="#0f5f5b"),
+        "Step 1 of 3: name your sample and paste a linear DNA sequence.",
         "Sequence name:",
-        TextBox("sequence_name", state.sequence_name),
+        TextBox("sequence_name", state.sequence_name,
+                placeholder="Example: pUC19 fragment"),
         "DNA sequence (A, T, G and C only; spaces and line breaks are "
         + "ignored):",
-        TextArea("dna_sequence", state.dna_sequence),
-        Button("Check sequence", validate_sequence_page),
+        TextArea("dna_sequence", state.dna_sequence, rows=9,
+                 placeholder="Paste a DNA sequence here"),
+        Button("Check sequence", validate_sequence_page,
+               style_background_color="#0f766e", style_border_color="#0f766e",
+               style_color="white", style_font_weight="700"),
     ])
 
 
@@ -611,9 +651,10 @@ def enzyme_selection_page(state: State) -> Page:
         ])
 
     content = [
-        Header("Choose restriction enzymes"),
+        Header("Choose restriction enzymes", style_color="#0f5f5b"),
         "Sequence: " + describe_sequence(state.sequence_name,
                                          state.dna_sequence),
+        "Step 2 of 3: select one or more enzymes to model a combined digest.",
     ]
     for enzyme in get_enzyme_catalog():
         # RelatedCheckBox (a Drafter component): every box shares the name
@@ -624,7 +665,10 @@ def enzyme_selection_page(state: State) -> Page:
                                        already_ticked))
         content.append(describe_enzyme(enzyme))
     # Only one button: it is the route that uses the checkboxes.
-    content.append(Button("Analyze", analysis_page))
+    content.append(Button("Analyze digest", analysis_page,
+                          style_background_color="#0f766e",
+                          style_border_color="#0f766e", style_color="white",
+                          style_font_weight="700"))
     return Page(state, content)
 
 
@@ -658,11 +702,12 @@ def results_page(state: State) -> Page:
 
     sequence_length = len(state.dna_sequence)
     content = [
-        Header("Results: " + state.sequence_name),
+        Header("Digest results: " + state.sequence_name,
+               style_color="#0f5f5b"),
         "Sequence length: " + str(sequence_length) + " bp",
         # Loops over State's list of RestrictionEnzyme instances.
         Table(make_enzyme_rows(state.dna_sequence, state.selected_enzymes),
-              header=ENZYME_TABLE_HEADER),
+              header=ENZYME_TABLE_HEADER, style_margin_top="1rem"),
     ]
 
     if len(state.cut_positions) == 0:
@@ -670,18 +715,23 @@ def results_page(state: State) -> Page:
                        + "it stays as one uncut piece of "
                        + str(sequence_length) + " bp.")
     else:
-        content.append(Header("Fragments", 2))
+        content.append(Header("Predicted fragments", 2,
+                              style_color="#115e59"))
         content.append(Table(make_fragment_rows(state.fragment_lengths),
                              header=FRAGMENT_TABLE_HEADER))
         content.append(fragment_check_message(state.fragment_lengths,
                                               sequence_length))
 
-    content.append(Header("Restriction map", 2))
+    content.append(Header("Restriction map", 2, style_color="#115e59"))
     # PreformattedText (a Drafter component) shows text in a fixed-width
     # font, so each '-' and '|' in the map takes up the same space.
-    content.append(PreformattedText(make_map_text(sequence_length,
-                                                  state.cut_positions)))
-    content.append(Button("Save this analysis", save_analysis))
+    content.append(PreformattedText(
+        make_map_text(sequence_length, state.cut_positions),
+        style_background_color="#ecfdf5", style_border="1px solid #99f6e4",
+        style_border_radius="8px", style_padding="1rem"))
+    content.append(Button("Save this analysis", save_analysis,
+                          style_background_color="#0f766e",
+                          style_border_color="#0f766e", style_color="white"))
     content.append(Button("Change enzymes", enzyme_selection_page))
     content.append(Button("Compare two enzymes", comparison_page))
     content.append(Button("Home", index))
@@ -700,7 +750,7 @@ def comparison_page(state: State) -> Page:
 
     names = get_enzyme_names()
     return Page(state, [
-        Header("Compare two enzymes"),
+        Header("Compare two enzymes", style_color="#0f5f5b"),
         "Sequence: " + describe_sequence(state.sequence_name,
                                          state.dna_sequence),
         "First enzyme:",
@@ -708,7 +758,9 @@ def comparison_page(state: State) -> Page:
         "Second enzyme:",
         SelectBox("second_enzyme", names, names[1]),
         # Only one button: it is the route that uses the two dropdowns.
-        Button("Compare", compare_results_page),
+        Button("Compare", compare_results_page,
+               style_background_color="#0f766e", style_border_color="#0f766e",
+               style_color="white"),
     ])
 
 
@@ -728,7 +780,8 @@ def compare_results_page(state: State, first_enzyme: str,
         rows.append(make_comparison_row(state.dna_sequence, enzyme))
 
     return Page(state, [
-        Header("Comparison: " + first_enzyme + " vs " + second_enzyme),
+        Header("Comparison: " + first_enzyme + " vs " + second_enzyme,
+               style_color="#0f5f5b"),
         "Sequence: " + describe_sequence(state.sequence_name,
                                          state.dna_sequence),
         Table(rows, header=COMPARE_TABLE_HEADER),
@@ -752,7 +805,7 @@ def save_analysis(state: State) -> Page:
 @route
 def saved_analyses_page(state: State) -> Page:
     """List every saved analysis with Reopen and Delete buttons."""
-    content = [Header("Saved analyses")]
+    content = [Header("Saved analyses", style_color="#0f5f5b")]
     if len(state.saved_analyses) == 0:
         content.append("Nothing saved yet. Run an analysis and click Save "
                        + "on the results page.")
@@ -794,7 +847,7 @@ def delete_analysis(state: State, position: int) -> Page:
 def about_page(state: State) -> Page:
     """Explain what the tool does and what it can't tell you."""
     return Page(state, [
-        Header("About RestrictionMap"),
+        Header("About RestrictionMap", style_color="#0f5f5b"),
         "RestrictionMap shows the reasoning behind a restriction digest: "
         + "where each enzyme recognizes the DNA, where it cuts, and how the "
         + "fragment lengths add back up to the full sequence.",
@@ -821,23 +874,28 @@ assert_equal(index(empty_state()), Page(empty_state(), [
     Header("RestrictionMap"),
     "Find where restriction enzymes cut a DNA sequence and what "
     + "fragments they make.",
+    "\nUse RestrictionMap to connect a recognition sequence to every "
+    + "predicted cut and fragment in a linear DNA molecule.",
     Button("Start a new analysis", sequence_input_page),
-    Button("Sequence library", sequence_library_page),
+    Button("Browse sample sequences", sequence_library_page),
     Button("Compare two enzymes", comparison_page),
     Button("Saved analyses", saved_analyses_page),
-    Button("About", about_page),
+    Button("About this tool", about_page),
 ]))
 
 # sequence_input_page
 assert_equal(
     sequence_input_page(State("Demo", DEMO_DNA, [], [], [], [])),
     Page(State("Demo", DEMO_DNA, [], [], [], []), [
-        Header("Enter a DNA sequence"),
+        Header("Start a DNA digest analysis"),
+        "Step 1 of 3: name your sample and paste a linear DNA sequence.",
         "Sequence name:",
-        TextBox("sequence_name", "Demo"),
+        TextBox("sequence_name", "Demo",
+                placeholder="Example: pUC19 fragment"),
         "DNA sequence (A, T, G and C only; spaces and line breaks are "
         + "ignored):",
-        TextArea("dna_sequence", DEMO_DNA),
+        TextArea("dna_sequence", DEMO_DNA, rows=9,
+                 placeholder="Paste a DNA sequence here"),
         Button("Check sequence", validate_sequence_page),
     ]))
 
@@ -911,11 +969,11 @@ assert_equal(
                        [4, 12], [4, 8, 5], [])),
     Page(State("Demo", DEMO_DNA, get_enzymes_by_names(["EcoRI"]),
                [4, 12], [4, 8, 5], []), [
-        Header("Results: Demo"),
+        Header("Digest results: Demo"),
         "Sequence length: 17 bp",
         Table([["EcoRI", "GAATTC", "2", "4, 12", "4, 12"]],
               header=ENZYME_TABLE_HEADER),
-        Header("Fragments", 2),
+        Header("Predicted fragments", 2),
         Table([["1", "1", "4", "4"], ["2", "5", "12", "8"],
                ["3", "13", "17", "5"]], header=FRAGMENT_TABLE_HEADER),
         "Check passed: fragments add up to 17 bp.",
@@ -932,7 +990,7 @@ assert_equal(
                        [], [17], [])),
     Page(State("Demo", DEMO_DNA, get_enzymes_by_names(["BamHI"]),
                [], [17], []), [
-        Header("Results: Demo"),
+        Header("Digest results: Demo"),
         "Sequence length: 17 bp",
         Table([["BamHI", "GGATCC", "0", "no sites", "-"]],
               header=ENZYME_TABLE_HEADER),
