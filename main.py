@@ -259,20 +259,20 @@ def sequence_preview(dna_sequence: str) -> str:
     return dna_sequence[:PREVIEW_LENGTH] + "..."
 
 
-def describe_enzyme(enzyme: RestrictionEnzyme) -> str:
-    """Return a label like 'EcoRI (GAATTC): G^AATTC. Leaves ...'."""
-    return (enzyme.name + " (" + enzyme.recognition_sequence + "): "
-            + enzyme.description)
+def cut_pattern(enzyme: RestrictionEnzyme) -> str:
+    """Return the site with ^ where it is cut, e.g. 'G^AATTC'."""
+    site = enzyme.recognition_sequence
+    return site[:enzyme.cut_offset] + "^" + site[enzyme.cut_offset:]
 
 
 def describe_enzyme_choice(enzyme: RestrictionEnzyme, dna: str) -> str:
-    """Return the checkbox label: the enzyme plus how often it cuts THIS DNA."""
+    """Return a short checkbox label, e.g. 'EcoRI: G^AATTC (2 sites)'."""
     site_count = len(find_site_starts(dna, enzyme.recognition_sequence))
     if site_count == 0:
-        found = "no sites in your sequence"
+        found = "no sites"
     else:
-        found = plural(site_count, "site") + " in your sequence"
-    return describe_enzyme(enzyme) + " [" + found + "]"
+        found = plural(site_count, "site")
+    return enzyme.name + ": " + cut_pattern(enzyme) + " (" + found + ")"
 
 
 def remove_fasta_headers(raw_text: str) -> str:
@@ -515,16 +515,12 @@ assert_equal(plural(3, "cut"), "3 cuts")
 assert_equal(describe_sequence("Demo", DEMO_DNA), "Demo (17 bp)")
 assert_equal(sequence_preview("ATGC"), "ATGC")
 assert_equal(sequence_preview("A" * 61), "A" * 60 + "...")
-assert_equal(describe_enzyme(get_enzymes_by_names(["EcoRI"])[0]),
-             "EcoRI (GAATTC): G^AATTC. Leaves a 4-base 5' overhang (sticky).")
+assert_equal(cut_pattern(get_enzymes_by_names(["EcoRI"])[0]), "G^AATTC")
+assert_equal(cut_pattern(get_enzymes_by_names(["NotI"])[0]), "GC^GGCCGC")
 assert_equal(describe_enzyme_choice(get_enzymes_by_names(["EcoRI"])[0],
-                                    DEMO_DNA),
-             "EcoRI (GAATTC): G^AATTC. Leaves a 4-base 5' overhang (sticky)."
-             + " [2 sites in your sequence]")
+                                    DEMO_DNA), "EcoRI: G^AATTC (2 sites)")
 assert_equal(describe_enzyme_choice(get_enzymes_by_names(["SmaI"])[0],
-                                    DEMO_DNA),
-             "SmaI (CCCGGG): CCC^GGG. Cuts straight across (blunt end)."
-             + " [no sites in your sequence]")
+                                    DEMO_DNA), "SmaI: CCC^GGG (no sites)")
 
 assert_equal(clean_sequence(remove_fasta_headers(">my gene\nATGC\nGG")),
              "ATGCGG")
@@ -685,6 +681,32 @@ def saved_analysis_buttons(number: int, position: int) -> Row:
                [Argument("position", position)],
                style_background_color="white",
                style_border_color=ERROR_RED, style_color=ERROR_RED))
+
+
+def enzyme_cell(enzyme: RestrictionEnzyme, state: State) -> Row:
+    """One checkbox and its label; flex 1 makes all three columns equal."""
+    # Ticked boxes arrive at analysis_page as one list[str].
+    return Row(RelatedCheckBox("enzyme_names", enzyme.name,
+                               enzyme in state.selected_enzymes),
+               Text(describe_enzyme_choice(enzyme, state.dna_sequence),
+                    style_margin_left="0.5rem"),
+               style_flex="1")
+
+
+def make_enzyme_grid(enzymes: list[RestrictionEnzyme],
+                     state: State) -> list[Row]:
+    """Lay the enzymes out three per row; empty cells fill the last row."""
+    rows = []
+    for i in range(0, len(enzymes), 3):
+        cells = []
+        for j in range(i, i + 3):
+            if j < len(enzymes):
+                cells.append(enzyme_cell(enzymes[j], state))
+            else:
+                cells.append(Text("", style_flex="1"))
+        rows.append(Row(cells[0], cells[1], cells[2],
+                        style_margin_bottom="0.5rem"))
+    return rows
 
 
 def no_sequence_page(state: State, what_needs_it: str) -> Page:
@@ -870,20 +892,17 @@ def enzyme_selection_page(state: State) -> Page:
         "Sequence: " + describe_sequence(state.sequence_name,
                                          state.dna_sequence),
         "Ticking several enzymes models cutting with all of them at once. "
-        + "The number in [brackets] shows how often each one cuts your "
-        + "sequence.",
+        + "^ marks the cut, and (brackets) show how often each one cuts "
+        + "your sequence.",
     ]
     for end_type in END_TYPES:
         content.append(section_title(end_type))
+        group = []
         for enzyme in get_enzyme_catalog():
             if get_end_type(enzyme) == end_type:
-                # Ticked boxes arrive at analysis_page as one list[str].
-                already_ticked = enzyme in state.selected_enzymes
-                content.append(Row(
-                    RelatedCheckBox("enzyme_names", enzyme.name,
-                                    already_ticked),
-                    Text(describe_enzyme_choice(enzyme, state.dna_sequence),
-                         style_margin_left="0.5rem")))
+                group.append(enzyme)
+        for row in make_enzyme_grid(group, state):
+            content.append(row)
     content.append(primary_button("Analyze digest", analysis_page))
     return Page(state, content)
 
@@ -1260,18 +1279,29 @@ assert_equal(enzyme_selection_page(empty_state()),
 SELECTION_CONTENT = enzyme_selection_page(
     State("Demo", DEMO_DNA, get_enzymes_by_names(["EcoRI"]), [4, 12],
           [4, 8, 5], [])).content
+DEMO_STATE = State("Demo", DEMO_DNA, get_enzymes_by_names(["EcoRI"]),
+                   [4, 12], [4, 8, 5], [])
+assert_equal(enzyme_cell(get_enzymes_by_names(["EcoRI"])[0], DEMO_STATE),
+             Row(RelatedCheckBox("enzyme_names", "EcoRI", True),
+                 Text("EcoRI: G^AATTC (2 sites)", style_margin_left="0.5rem"),
+                 style_flex="1"))
+assert_equal(make_enzyme_grid([], DEMO_STATE), [])
+# 4 enzymes -> a full row of 3, then 1 enzyme and 2 empty cells
+FOUR = get_enzymes_by_names(["PstI", "KpnI", "SacI", "SphI"])
+assert_equal(make_enzyme_grid(FOUR, DEMO_STATE), [
+    Row(enzyme_cell(FOUR[0], DEMO_STATE), enzyme_cell(FOUR[1], DEMO_STATE),
+        enzyme_cell(FOUR[2], DEMO_STATE), style_margin_bottom="0.5rem"),
+    Row(enzyme_cell(FOUR[3], DEMO_STATE), Text("", style_flex="1"),
+        Text("", style_flex="1"), style_margin_bottom="0.5rem"),
+])
+SELECTION_CONTENT = enzyme_selection_page(DEMO_STATE).content
 assert_equal(SELECTION_CONTENT[4], section_title(FIVE_PRIME))
-assert_equal(SELECTION_CONTENT[5], Row(
-    RelatedCheckBox("enzyme_names", "EcoRI", True),
-    Text(describe_enzyme_choice(get_enzymes_by_names(["EcoRI"])[0], DEMO_DNA),
-         style_margin_left="0.5rem")))
-assert_equal(SELECTION_CONTENT[6], Row(
-    RelatedCheckBox("enzyme_names", "BamHI", False),
-    Text(describe_enzyme_choice(get_enzymes_by_names(["BamHI"])[0], DEMO_DNA),
-         style_margin_left="0.5rem")))
-# 4 intro items + 3 group headings + 13 enzymes + 1 button
-assert_equal(len(SELECTION_CONTENT), 21)
-assert_equal(SELECTION_CONTENT[20],
+# 7 sticky-5' enzymes -> 3 rows; 4 sticky-3' -> 2 rows; 2 blunt -> 1 row
+assert_equal(SELECTION_CONTENT[8], section_title(THREE_PRIME))
+assert_equal(SELECTION_CONTENT[11], section_title(BLUNT))
+# 4 intro items + 3 headings + 6 rows + 1 button
+assert_equal(len(SELECTION_CONTENT), 14)
+assert_equal(SELECTION_CONTENT[13],
              primary_button("Analyze digest", analysis_page))
 
 # results_page: no analysis yet, enzymes that cut, and enzymes that don't
